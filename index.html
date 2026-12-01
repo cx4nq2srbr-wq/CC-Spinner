@@ -356,12 +356,17 @@
       </div>
     </button>
 
-    <div class="setting-item" style="cursor: default;">
+    <button class="setting-item" onclick="openChangelogModal()">
       <div class="setting-text">
         <h4>App Version</h4>
-        <p>Current: v<span id="app-version">Loading...</span></p>
+        <p>Current: v<span id="app-version">Loading...</span> • What's new</p>
       </div>
-    </div>
+      <div style="color: var(--text-muted);">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="width: 22px; height: 22px;">
+          <polyline points="9 18 15 12 9 6"></polyline>
+        </svg>
+      </div>
+    </button>
   </div>
 </div>
 
@@ -569,20 +574,30 @@
 
 <!-- CC Spinner Radio -->
 <div id="radioContainer" class="view-container" style="align-items: center; padding-top: 40px;">
-  <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; padding: 0 20px;">
+  <div style="width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 40px; padding: 0 20px; box-sizing: border-box;">
     <button onclick="closeRadio()" style="background: transparent; border: none; color: var(--text-muted); font-weight: 800; font-size: 16px; cursor: pointer;">
       <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"></path></svg>
     </button>
     <span style="font-weight: 800; color: var(--text-muted); font-size: 14px; text-transform: uppercase; letter-spacing: 1px;">Now Playing</span>
-    <div style="width: 24px;"></div>
+    <button onclick="openPicker('radioSubject')" aria-label="Jump to Subject" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 0; display: flex; align-items: center;">
+      <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="8" y1="6" x2="21" y2="6"></line>
+        <line x1="8" y1="12" x2="21" y2="12"></line>
+        <line x1="8" y1="18" x2="21" y2="18"></line>
+        <line x1="3" y1="6" x2="3.01" y2="6"></line>
+        <line x1="3" y1="12" x2="3.01" y2="12"></line>
+        <line x1="3" y1="18" x2="3.01" y2="18"></line>
+      </svg>
+    </button>
   </div>
+
 
   <div id="radioArt" style="width: 250px; height: 250px; background: linear-gradient(135deg, var(--primary), var(--secondary)); border-radius: 40px; box-shadow: 0 20px 50px rgba(0,0,0,0.2); display: flex; justify-content: center; align-items: center; margin-bottom: 40px; transition: transform 0.3s ease;">
     <svg viewBox="0 0 24 24" width="100" height="100" fill="white" opacity="0.8"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"></path></svg>
   </div>
 
   <div style="text-align: center; margin-bottom: 30px; width: 80%;">
-    <h2 id="radioTrackTitle" style="font-size: 28px; font-weight: 900; color: var(--text-main); margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Loading...</h2>
+    <h2 id="radioTrackTitle" onclick="openPicker('radioSubject')" style="font-size: 28px; font-weight: 900; color: var(--text-main); margin-bottom: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer;">Loading...</h2>
     <p id="radioTrackSub" style="font-size: 18px; color: var(--primary); font-weight: 700;">Preparing Playlist</p>
   </div>
 
@@ -706,6 +721,15 @@
     <textarea id="contactMessage" rows="5" placeholder="Type your message here..." style="width: 100%; padding: 12px; margin-top: 5px; margin-bottom: 20px; border-radius: 12px; border: 2px solid rgba(74, 144, 226, 0.2); font-family: inherit; font-size: 16px; resize: none; box-sizing: border-box; background: white; color: var(--text-main);"></textarea>
 
     <button onclick="submitContactForm()" style="width: 100%; background: var(--primary); color: white; border: none; padding: 15px; border-radius: 12px; font-size: 16px; font-weight: 800; cursor: pointer; box-shadow: 0 4px 15px rgba(255,111,97,0.3);">Send Email</button>
+  </div>
+</div>
+
+<!-- What's New / Changelog Modal -->
+<div id="changelogModalOverlay" onclick="if(event.target === this) closeChangelogModal()" style="display: none; position: fixed; inset: 0; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); z-index: 6000;">
+  <div class="confirmBox" style="text-align: left; max-width: 380px;">
+    <h3 id="changelogTitle" style="margin: 0 0 12px 0; color: var(--primary); font-size: 20px;">What's New</h3>
+    <ul id="changelogList" style="margin: 0 0 20px 0; padding-left: 20px; line-height: 1.6; font-size: 15px; font-weight: 600;"></ul>
+    <button onclick="closeChangelogModal()" style="width: 100%; background: var(--primary); color: white; border: none; padding: 12px; border-radius: 12px; font-weight: 800; cursor: pointer;">Got It</button>
   </div>
 </div>
 

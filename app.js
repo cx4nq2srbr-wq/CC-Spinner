@@ -240,6 +240,8 @@ window.onload = function () {
         .then(m => {
             const verEl = document.getElementById('app-version');
             if (verEl) verEl.innerText = m.version;
+            window.appVersionText = m.version || "";
+            window.appChangelog = Array.isArray(m.changelog) ? m.changelog : [];
         })
         .catch(() => {
             const verEl = document.getElementById('app-version');
@@ -419,7 +421,7 @@ function spinReel(reelId, items, finalValue, duration = 2400) {
 
     function playNextTick() {
         if (!isSpinning || currentTick >= sequence.length) return;
-        playSound(400, 'triangle', 0.02, 0.01);
+        playSound(400, 'triangle', 0.02, 0.03);
         currentTick++;
         const nextDelay = (duration / sequence.length) * (1 + Math.pow(currentTick / sequence.length, 2) * 10);
         if (currentTick < sequence.length) setTimeout(playNextTick, nextDelay);
@@ -774,6 +776,20 @@ voiceAudio.addEventListener('ended', () => {
     activeVoiceBtn = null;
 });
 
+voiceAudio.addEventListener('timeupdate', updateVoiceoverProgress);
+
+function updateVoiceoverProgress() {
+    if (!activeVoiceBtn || isNaN(voiceAudio.duration) || voiceAudio.duration <= 0) return;
+    const btn = document.getElementById(activeVoiceBtn);
+    if (!btn) return;
+
+    const fill = btn.querySelector('.audio-progress-fill');
+    if (!fill) return;
+
+    const percent = Math.min(100, Math.max(0, (voiceAudio.currentTime / voiceAudio.duration) * 100));
+    fill.style.strokeDashoffset = 100 - percent;
+}
+
 function prepVoiceover(subject, week, btnId) {
     const btn = document.getElementById(btnId);
     if (!btn) return;
@@ -849,7 +865,22 @@ function setAudioIcon(btnId, isPlaying, isFull = false) {
 
     if (isPlaying) {
         btn.classList.add('playing', isFull ? 'playing-full' : 'playing-regular');
-        btn.innerHTML = `<svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
+
+        const viewBox = isFull ? '0 0 42 56' : '0 0 42 42';
+        const ringPath = isFull
+            ? 'M 21 1.5 A 19.5 19.5 0 0 1 40.5 21 L 40.5 35 A 19.5 19.5 0 0 1 1.5 35 L 1.5 21 A 19.5 19.5 0 0 1 21 1.5 Z'
+            : 'M 21 1.5 A 19.5 19.5 0 1 1 20.99 1.5 Z';
+
+        btn.innerHTML = `
+            <svg class="audio-progress-ring" viewBox="${viewBox}">
+                <path class="audio-progress-track" d="${ringPath}"></path>
+                <path class="audio-progress-fill" pathLength="100" d="${ringPath}"></path>
+            </svg>
+            <svg viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>
+        `;
+
+        // Snap immediately to current timestamp if resuming a paused track
+        updateVoiceoverProgress();
     } else {
         btn.innerHTML = `<svg viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
     }
@@ -1202,6 +1233,7 @@ function resetGridConfirmed() {
 let reviewSubjectIdx = localStorage.getItem('reviewSubjectIdx') ? parseInt(localStorage.getItem('reviewSubjectIdx'), 10) : 0;
 let reviewWeekIdx = localStorage.getItem('reviewWeekIdx') ? parseInt(localStorage.getItem('reviewWeekIdx'), 10) : 0;
 let currentPickerType = '';
+let pendingRadioSubject = '';
 
 function initReviewMode() {
     updateReviewDisplay();
@@ -1288,8 +1320,36 @@ function openPicker(type) {
             btn.onclick = () => selectPickerItem(i);
             grid.appendChild(btn);
         });
-    }
+    } else if (type === 'radioSubject') {
+        title.textContent = 'Jump to Subject';
+        grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(100px, 1fr))';
+        const currentSub = radioPlaylist[currentRadioIndex]?.subject;
 
+        subjects.forEach((s, i) => {
+            const btn = document.createElement('button');
+            btn.className = `picker-btn ${s === currentSub ? 'selected' : ''}`;
+            btn.innerHTML = `<span style="display: block; font-size: 24px; margin-bottom: 4px;">${subjectIcons[s]}</span><span style="line-height: 1.2;">${s}</span>`;
+            btn.onclick = () => selectPickerItem(i);
+            grid.appendChild(btn);
+        });
+    } else if (type === 'radioWeek') {
+        title.textContent = `${pendingRadioSubject} — Week`;
+        grid.style.gridTemplateColumns = 'repeat(auto-fill, minmax(60px, 1fr))';
+
+        const minW = getMinWeek();
+        const maxW = getMaxWeek();
+        const currentTrack = radioPlaylist[currentRadioIndex];
+
+        for (let w = minW; w <= maxW; w++) {
+            const btn = document.createElement('button');
+            const isCurrent = currentTrack && currentTrack.subject === pendingRadioSubject && currentTrack.week === w;
+            btn.className = `picker-btn ${isCurrent ? 'selected' : ''}`;
+            btn.textContent = w;
+            btn.onclick = () => selectPickerItem(w);
+            grid.appendChild(btn);
+        }
+    }
+    
     overlay.style.display = 'flex';
 }
 
@@ -1308,8 +1368,21 @@ function selectPickerItem(idx) {
         document.getElementById('taMinuteScroll').scrollTo({ top: idx * 80, behavior: 'smooth' });
     } else if (currentPickerType === 'triviaCount') {
         document.getElementById('triviaCountScroll').scrollTo({ top: idx * 80, behavior: 'smooth' });
-    }
+    } else if (currentPickerType === 'radioSubject') {
+        pendingRadioSubject = subjects[idx];
+        if (userSettings.haptics && navigator.vibrate) navigator.vibrate(20);
 
+        // If only 1 week is in range, skip the week picker and jump immediately
+        if (getMinWeek() === getMaxWeek()) {
+            jumpRadioTo(pendingRadioSubject, getMinWeek());
+            closePicker();
+        } else {
+            openPicker('radioWeek');
+        }
+        return; // Prevents closePicker() below from closing the new week modal
+    } else if (currentPickerType === 'radioWeek') {
+        jumpRadioTo(pendingRadioSubject, idx);
+    }
     if (userSettings.haptics && navigator.vibrate) navigator.vibrate(20);
     closePicker();
 }
@@ -2276,6 +2349,41 @@ function buildRadioPlaylist() {
     loadRadioTrack(currentRadioIndex);
 }
 
+const radioSubjectThemes = {
+    "Bible": {
+        bg: "linear-gradient(135deg, #f59e0b, #d97706)",
+        svg: `<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>`
+    },
+    "English": {
+        bg: "linear-gradient(135deg, #ec4899, #be185d)",
+        svg: `<path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"></path><line x1="16" y1="8" x2="2" y2="22"></line><line x1="17.5" y1="15" x2="9" y2="15"></line>`
+    },
+    "Geography": {
+        bg: "linear-gradient(135deg, #10b981, #047857)",
+        svg: `<circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>`
+    },
+    "History": {
+        bg: "linear-gradient(135deg, #ef4444, #b91c1c)",
+        svg: `<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>`
+    },
+    "Latin": {
+        bg: "linear-gradient(135deg, #8b5cf6, #6d28d9)",
+        svg: `<line x1="3" y1="22" x2="21" y2="22"></line><line x1="6" y1="18" x2="6" y2="11"></line><line x1="10" y1="18" x2="10" y2="11"></line><line x1="14" y1="18" x2="14" y2="11"></line><line x1="18" y1="18" x2="18" y2="11"></line><polygon points="12 2 20 7 4 7"></polygon><line x1="4" y1="18" x2="20" y2="18"></line>`
+    },
+    "Math": {
+        bg: "linear-gradient(135deg, #3b82f6, #1d4ed8)",
+        svg: `<line x1="5" y1="9" x2="11" y2="9"></line><line x1="8" y1="6" x2="8" y2="12"></line><line x1="14" y1="9" x2="20" y2="9"></line><line x1="5.5" y1="15.5" x2="10.5" y2="20.5"></line><line x1="10.5" y1="15.5" x2="5.5" y2="20.5"></line><line x1="14" y1="17" x2="20" y2="17"></line><line x1="14" y1="20" x2="20" y2="20"></line>`
+    },
+    "Science": {
+        bg: "linear-gradient(135deg, #06b6d4, #0e7490)",
+        svg: `<path d="M9 3h6"></path><path d="M10 3v6.5L4.5 19a2 2 0 0 0 1.7 3h11.6a2 2 0 0 0 1.7-3L14 9.5V3"></path><line x1="6.5" y1="15" x2="17.5" y2="15"></line>`
+    },
+    "Timeline": {
+        bg: "linear-gradient(135deg, #f97316, #c2410c)",
+        svg: `<circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline>`
+    }
+};
+
 function loadRadioTrack(index) {
     if (radioPlaylist.length === 0) return;
 
@@ -2288,6 +2396,14 @@ function loadRadioTrack(index) {
     document.getElementById('radioSeeker').value = 0;
     document.getElementById('radioTimeCurrent').textContent = "0:00";
     document.getElementById('radioTimeTotal').textContent = "-:--";
+
+    // Update album art gradient & minimalist SVG icon
+    const artEl = document.getElementById('radioArt');
+    const theme = radioSubjectThemes[track.subject];
+    if (artEl && theme) {
+        artEl.style.background = theme.bg;
+        artEl.innerHTML = `<svg viewBox="0 0 24 24" width="96" height="96" fill="none" stroke="white" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" opacity="0.9">${theme.svg}</svg>`;
+    }
 }
 
 function toggleRadioPlay() {
@@ -2346,6 +2462,19 @@ function prevRadioTrack() {
     }
     currentRadioIndex = (currentRadioIndex - 1 + radioPlaylist.length) % radioPlaylist.length;
     loadRadioTrack(currentRadioIndex);
+    if (isRadioPlaying) playRadio();
+}
+
+function jumpRadioTo(subjectName, weekNum) {
+    if (radioPlaylist.length === 0) return;
+
+    const targetIdx = radioPlaylist.findIndex(t => t.subject === subjectName && t.week === weekNum);
+    if (targetIdx === -1) return;
+
+    currentRadioIndex = targetIdx;
+    radioAutoSkipCount = 0;
+    loadRadioTrack(currentRadioIndex);
+
     if (isRadioPlaying) playRadio();
 }
 
@@ -2844,6 +2973,35 @@ function openContactModal() {
     if (userSettings.haptics && navigator.vibrate) navigator.vibrate(10);
     document.getElementById('contactMessage').value = "";
     document.getElementById('contactModalOverlay').style.display = 'flex';
+}
+
+function openChangelogModal() {
+    if (userSettings.haptics && navigator.vibrate) navigator.vibrate(10);
+
+    const titleEl = document.getElementById('changelogTitle');
+    const listEl = document.getElementById('changelogList');
+    if (!titleEl || !listEl) return;
+
+    titleEl.textContent = window.appVersionText ? `What's New in v${window.appVersionText}` : "What's New";
+    listEl.innerHTML = "";
+
+    const notes = (window.appChangelog && window.appChangelog.length > 0)
+        ? window.appChangelog
+        : ["General bug fixes and performance improvements."];
+
+    notes.forEach(item => {
+        const li = document.createElement('li');
+        li.textContent = item;
+        li.style.marginBottom = '8px';
+        listEl.appendChild(li);
+    });
+
+    document.getElementById('changelogModalOverlay').style.display = 'flex';
+}
+
+function closeChangelogModal() {
+    if (userSettings.haptics && navigator.vibrate) navigator.vibrate(10);
+    document.getElementById('changelogModalOverlay').style.display = 'none';
 }
 
 function closeContactModal() {
